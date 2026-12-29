@@ -105,7 +105,7 @@ async function connect(){
 const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
 const clean=s=>s.trim().replace(/\s+/g,' ').replace(/^./u,c=>c.toUpperCase());
 const key=p=>p.map(norm).sort().join('|');
-const name=p=>p.join(' y ');
+const name=p=>p.join(' / ');
 const pts=h=>h.p+h.tags.length*h.bonus;
 function score(g){const t=[0,0];let w=-1;for(const h of g.hands){t[h.t]+=pts(h);if(w<0&&t[h.t]>=g.goal)w=h.t}return{t,w}}
 function tally(g,w,d){
@@ -160,7 +160,7 @@ function pairs(){
   const r=Object.entries(S.pairs).filter(([,x])=>x.g+x.p).sort(([,x],[,y])=>y.g-x.g||x.p-y.p);
   return`${top("Ganadas y perdidas")}<div class="pad">${top3.length?`<h2 style="margin-top:4px">Los que más ganan</h2>${top3.map(j=>`<div class="best"><i class="p${j.r}">${j.r}</i><span><b>${esc(j.n)}</b><small>Perdió ${j.p} de ${j.g+j.p}</small></span><span class="big" aria-label="${j.g} ganadas">${j.g}</span></div>`).join('')}<p class="mute">Cuenta sus ganadas con cualquier compañero.</p><h2>Por pareja</h2>`:''}${r.length?`<table><thead><tr><th>Pareja</th><th>Ganó</th><th>Perdió</th><th></th></tr></thead><tbody>${r.map(([k,x])=>`<tr><td>${esc(name(x.n))}</td><td>${x.g}</td><td>${x.p}</td><td><button data-a="askdel" data-k="${esc(k)}" aria-label="Quitar ${esc(name(x.n))}">✕</button></td></tr>`).join('')}</tbody></table>
   <button style="width:100%;margin-top:18px" data-a="asklist">Reiniciar ganadas y perdidas</button>`:'<p>Todavía no hay partidas terminadas. Cuando una pareja llegue a la meta, aparecerá aquí.</p>'}
-  ${S.log.length?`<h2>Últimas partidas</h2>${S.log.map(x=>`<div class="log"><span><b>${esc(x.w)}</b> le ganaron a ${esc(x.l)}<br><span class="mute">${new Date(x.at).toLocaleDateString('es-DO',{day:'numeric',month:'short'})}</span></span><b>${esc(x.s)}</b></div>`).join('')}`:''}</div>`;
+  ${S.log.length?`<h2>Últimas partidas</h2>${S.log.map(x=>`<div class="log"><span><b>${esc(x.w.replace(' y ',' / '))}</b> le ganaron a ${esc(x.l.replace(' y ',' / '))}<br><span class="mute">${new Date(x.at).toLocaleDateString('es-DO',{day:'numeric',month:'short'})}</span></span><b>${esc(x.s)}</b></div>`).join('')}`:''}</div>`;
 }
 function render(){
   $('app').innerHTML=tab==='parejas'?pairs():S.game?game():setup();
