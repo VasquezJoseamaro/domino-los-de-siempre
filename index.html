@@ -65,6 +65,9 @@ dialog::backdrop{background:#000a}dialog h2{margin:0;overflow-wrap:anywhere}
 .num{font-size:76px;text-align:center;padding:6px 0}
 .keys{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}.keys button{font-size:24px;min-height:54px}
 .mesa{column-gap:0}
+.rango{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:8px}.rango label{font-size:14px;font-weight:600;color:var(--mute)}
+.rango input{-webkit-appearance:none;appearance:none;display:block;width:100%;height:48px;margin-top:4px;border:0;border-radius:10px;background:#fff;color:#0d1a33;color-scheme:light;font-weight:600;padding:0 10px;text-align:left}
+.nums th:not(:first-child),.nums td:not(:first-child){width:58px}.jug{color:var(--mute)}
 .sum td{border-top:2px solid var(--oro);color:var(--oro)}
 summary{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:52px;padding:8px 0;border-top:1px solid var(--soft);font-weight:700;font-size:17px;cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}
 summary::after{content:"▾";color:var(--oro);font-size:22px}details[open]>summary::after{rotate:180deg}summary span{flex:1}summary small{color:var(--mute);font-size:14px;font-weight:600}
@@ -178,23 +181,39 @@ function pairs(){
   <button style="width:100%;margin-top:18px" data-a="asklist">Reiniciar ganadas y perdidas</button>`:'<p>Todavía no hay partidas terminadas. Cuando una pareja llegue a la meta, aparecerá aquí.</p>'}
   ${S.log.length?`<h2>Últimas partidas</h2>${S.log.map(x=>`<div class="log${/ a 0$/.test(x.s)?' lisa':''}"><span><b>${esc(x.w.replace(' y ',' / '))}</b> le ganaron a ${esc(x.l.replace(' y ',' / '))}<br><span class="mute">${new Date(x.at).toLocaleDateString('es-DO',{day:'numeric',month:'short'})}</span></span><b>${esc(x.s)}${/ a 0$/.test(x.s)?'<em>Lisa</em>':''}</b></div>`).join('')}`:''}</div>`;
 }
-// Ganadas por pareja de un grupo de partidas, de más a menos
-function wins(l){
-  const m={};for(const x of l)(m[key(x.w)]??={n:x.w,g:0}).g++;
-  return Object.values(m).sort((a,b)=>b.g-a.g||name(a.n).localeCompare(name(b.n)));
+// Jugadas, ganadas y perdidas de un grupo de partidas, por pareja o por jugador
+function resumen(l,porJugador){
+  const m={},suma=(k,n,f)=>{const j=m[k]??={n,g:0,p:0};j[f]++};
+  for(const x of l)for(const [e,f] of [[x.w,'g'],[x.l,'p']])porJugador?e.forEach(n=>suma(norm(n),n,f)):suma(key(e),name(e),f);
+  return Object.values(m).sort((a,b)=>b.g-a.g||a.p-b.p||a.n.localeCompare(b.n));
 }
+const dia=t=>{const d=new Date(t);return[d.getFullYear(),d.getMonth()+1,d.getDate()].map(n=>String(n).padStart(2,'0')).join('-')};
+const hace=n=>{const d=new Date();d.setDate(d.getDate()-n);return dia(d)};
+// Rango de fechas de Estadísticas; vacío = sin límite
+let rango={d:'',h:''};
+const RANGOS={Todas:()=>['',''],Hoy:()=>[hace(0),hace(0)],'7 días':()=>[hace(6),hace(0)],'Este mes':()=>[hace(0).slice(0,8)+'01',hace(0)]};
 function stats(){
-  const tabla=l=>`<table><thead><tr><th>Pareja</th><th>Ganó</th></tr></thead><tbody>${wins(l).map(x=>`<tr><td>${esc(name(x.n))}</td><td>${x.g}</td></tr>`).join('')}<tr class="sum"><td>Total de partidas</td><td>${l.length}</td></tr></tbody></table>`;
-  const dias=new Map();
-  for(const x of [...S.hist].sort((a,b)=>b.at-a.at)){const k=new Date(x.at).toDateString();dias.has(k)?dias.get(k).push(x):dias.set(k,[x])}
-  const fecha=t=>new Date(t).toLocaleDateString('es-DO',{weekday:'long',day:'numeric',month:'long',year:'numeric'}).replace(/^./u,c=>c.toUpperCase());
-  return`${top('Estadísticas')}<div class="pad">${S.hist.length?`<h2 style="margin-top:4px">Total de todas</h2>${tabla(S.hist)}
-  <h2>Por fecha</h2>${[...dias.values()].map((l,i)=>`<details ${i?'':'open'}><summary><span>${fecha(l[0].at)}</span><small>${l.length} ${l.length===1?'partida':'partidas'}</small></summary>${tabla(l)}</details>`).join('')}
+  return`${top('Estadísticas')}<div class="pad">${S.hist.length?`<div class="rango">${[['d','Desde'],['h','Hasta']].map(([k,t])=>`<label>${t}<input type="date" data-r="${k}" value="${rango[k]}"></label>`).join('')}</div>
+  <div class="row seg">${Object.keys(RANGOS).map(k=>`<button data-a="rango" data-v="${k}">${k}</button>`).join('')}</div>
+  <div id="res">${resultados()}</div>
   <button style="width:100%;margin-top:18px" data-a="askstats">Borrar estadísticas</button>`:'<p>Todavía no hay partidas terminadas. Cada una quedará guardada aquí con su fecha.</p>'}</div>`;
 }
+function resultados(){
+  let {d,h}=rango;if(d&&h&&d>h)[d,h]=[h,d];
+  const l=S.hist.filter(x=>{const k=dia(x.at);return(!d||k>=d)&&(!h||k<=h)}).sort((a,b)=>b.at-a.at);
+  if(!l.length)return'<p style="margin-top:22px">No hay partidas en esas fechas.</p>';
+  const tabla=(l,j)=>`<table class="nums"><thead><tr><th>${j?'Jugador':'Pareja'}</th><th>Jugó</th><th>Ganó</th><th>Perdió</th></tr></thead><tbody>${resumen(l,j).map(x=>`<tr><td>${esc(x.n)}</td><td class="jug">${x.g+x.p}</td><td>${x.g}</td><td>${x.p}</td></tr>`).join('')}${j?'':`<tr class="sum"><td>Total de partidas</td><td>${l.length}</td><td></td><td></td></tr>`}</tbody></table>`;
+  const dias=new Map();
+  for(const x of l){const k=dia(x.at);dias.has(k)?dias.get(k).push(x):dias.set(k,[x])}
+  const fecha=t=>new Date(t).toLocaleDateString('es-DO',{weekday:'long',day:'numeric',month:'long',year:'numeric'}).replace(/^./u,c=>c.toUpperCase());
+  return`<h2>Por jugador</h2>${tabla(l,true)}<h2>Por pareja</h2>${tabla(l)}
+  <h2>Por fecha</h2>${[...dias.values()].map((l,i)=>`<details ${i?'':'open'}><summary><span>${fecha(l[0].at)}</span><small>${l.length} ${l.length===1?'partida':'partidas'}</small></summary>${tabla(l)}</details>`).join('')}`;
+}
+function marcaRango(){document.querySelectorAll('[data-a=rango]').forEach(b=>{const [d,h]=RANGOS[b.dataset.v]();b.setAttribute('aria-pressed',rango.d===d&&rango.h===h)})}
 function render(){
   $('app').innerHTML=tab==='stats'?stats():tab==='parejas'?pairs():S.game?game():setup();
   for(const v of['juego','parejas','stats'])$('t-'+v).toggleAttribute('aria-current',false),tab===v&&$('t-'+v).setAttribute('aria-current','page');
+  marcaRango();
 }
 function drawSheet(){
   const g=S.game,h=sheet,b=h.bonus;
@@ -249,6 +268,7 @@ const act={
   change(){$('dlg').close();toSetup()},
   asklist(){ask('¿Reiniciar ganadas y perdidas?','Se borran los totales de parejas y jugadores, y las últimas partidas. Las manos de la partida actual y las estadísticas por fecha no cambian.','Reiniciar lista','list')},
   list(){S.pairs={};S.log=[];if(S.game&&S.game.counted>=0){S.game.counted=-1;S.game.cleared=true}done()},
+  rango(d){const [a,b]=RANGOS[d.v]();rango={d:a,h:b};render()},
   askstats(){ask('¿Borrar las estadísticas?','Se borran las partidas guardadas de todas las fechas. La lista de ganadas y perdidas no cambia.','Borrar estadísticas','delstats')},
   delstats(){S.hist=[];if(S.game&&score(S.game).w>=0)S.game.sinhist=true;done()},
   askdel(d){ask('¿Quitar a '+name(S.pairs[d.k].n)+'?','Se borran sus ganadas y perdidas, y se restan también a esos dos jugadores. Las estadísticas por fecha no cambian.','Quitar pareja','del',d.k)},
@@ -256,6 +276,8 @@ const act={
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&!b.disabled)act[b.dataset.a](b.dataset)});
 document.addEventListener('input',e=>{if(e.target.dataset.n){S.draft.n[e.target.dataset.n]=e.target.value;save();const n=S.draft.n;document.querySelectorAll('[data-a=sit]').forEach(b=>b.disabled=n.some(y=>norm(y)===norm(b.dataset.v))||n.every(y=>y.trim()));document.querySelector('[data-a=empty]').disabled=!n.some(y=>y)}});
+// solo se cambian los resultados: así el calendario del iPhone no se cierra mientras se elige la fecha
+document.addEventListener('change',e=>{const k=e.target.dataset.r;if(k){rango[k]=e.target.value;$('res').innerHTML=resultados();marcaRango()}});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset.n){e.preventDefault();const n=$('n'+(+e.target.dataset.n+1));n?n.focus():e.target.blur()}});
 render();connect();
 if('serviceWorker' in navigator&&!window.claude&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(e=>console.warn(e));
