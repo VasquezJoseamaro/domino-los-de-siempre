@@ -59,15 +59,19 @@ th:first-child,td:first-child{text-align:left}td:first-child{font-size:16px;over
 .log{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--soft)}
 .log>b{flex:none}.lisa{background:var(--oro);color:#011238;border:0;border-radius:10px;padding:10px 12px;margin:6px 0}.lisa .mute{color:#3b3000}.lisa em{display:block;font:24px/1 "Bebas Neue",sans-serif;text-align:right}
 nav{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid var(--soft);display:flex;justify-content:center;padding:8px 16px calc(10px + env(safe-area-inset-bottom));gap:8px}
-nav button{flex:1;max-width:340px;font-size:22px;background:none;color:var(--mute)}nav button[aria-current=page]{background:var(--soft);color:var(--ink)}
+nav button{flex:1 1 auto;max-width:340px;font-size:21px;padding:8px 4px;background:none;color:var(--mute)}nav button[aria-current=page]{background:var(--soft);color:var(--ink)}
 dialog{border:0;padding:18px 16px calc(20px + env(safe-area-inset-bottom));border-top:4px solid var(--oro);width:100%;max-width:480px;margin:auto auto 0;border-radius:18px 18px 0 0;background:var(--bg);color:var(--ink);max-height:96dvh;overflow:auto}
 dialog::backdrop{background:#000a}dialog h2{margin:0;overflow-wrap:anywhere}
 .num{font-size:76px;text-align:center;padding:6px 0}
 .keys{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}.keys button{font-size:24px;min-height:54px}
 .mesa{column-gap:0}
+.sum td{border-top:2px solid var(--oro);color:var(--oro)}
+summary{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:52px;padding:8px 0;border-top:1px solid var(--soft);font-weight:700;font-size:17px;cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}
+summary::after{content:"▾";color:var(--oro);font-size:22px}details[open]>summary::after{rotate:180deg}summary span{flex:1}summary small{color:var(--mute);font-size:14px;font-weight:600}
+details table{margin-bottom:14px}
 </style></head><body>
 <main id="app"></main>
-<nav><button id="t-juego" data-a="tab" data-v="juego">Partida</button><button id="t-parejas" data-a="tab" data-v="parejas">Parejas</button></nav>
+<nav><button id="t-juego" data-a="tab" data-v="juego">Partida</button><button id="t-parejas" data-a="tab" data-v="parejas">Parejas</button><button id="t-stats" data-a="tab" data-v="stats">Estadísticas</button></nav>
 <dialog id="dlg"></dialog>
 <script>
 {
@@ -78,9 +82,12 @@ const PREMIOS=['Capicúa','Pase corrido','Pase de salida'];
 const SEATS=[[0,1],[2,3]],COLOR=['a','b'],NOM=['Azul','Rojo'];
 const MAX_PAREJAS=6; // en “Parejas que ya jugaron”: entra la nueva y sale la más vieja
 let S={v:2,ts:0,draft:{n:['','','',''],goal:200,bonus:25},game:null,pairs:{},known:[],log:[]};
+// Estadísticas: una ficha por partida terminada. La primera vez se llena con las “Últimas partidas” guardadas
+function seed(){S.hist??=S.log.map(x=>({id:x.id,at:x.at,w:x.w.split(/ \/ | y /),l:x.l.split(/ \/ | y /)}))}
 let tab='juego',err='',sheet=null,cloud=null,busy=false,again=false;
 try{const x=JSON.parse(localStorage.getItem(KEY));if(x&&x.draft)S=x}catch{}
 S.known=S.known.slice(0,MAX_PAREJAS);
+seed();
 // antes los azules eran los asientos 0 y 3: se reacomodan una sola vez
 if(!S.v){const n=S.draft.n;S.draft.n=[n[0],n[3],n[1],n[2]];S.v=2;try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}}
 
@@ -101,7 +108,7 @@ async function connect(){
     ref.onSnapshot(s=>{
       if(s.metadata?.fromCache)return;
       cloud=ref;const d=s.exists?s.data():null;
-      if(d&&d.ts>S.ts){try{S=JSON.parse(d.json);localStorage.setItem(KEY,d.json)}catch{}if(!$('dlg').open)render()}
+      if(d&&d.ts>S.ts){try{S=JSON.parse(d.json);seed();localStorage.setItem(KEY,d.json)}catch{}if(!$('dlg').open)render()}
       else if(S.ts>(d?d.ts:0))push();
     },e=>console.warn('nube',e));
   }catch(e){console.warn('nube',e)}
@@ -121,6 +128,9 @@ function tally(g,w,d){
 function settle(){
   const g=S.game,{t,w}=score(g);
   if(g.counted>=0&&g.counted!==w){tally(g,g.counted,-1);S.log=S.log.filter(x=>x.id!==g.id);g.counted=-1}
+  const antes=S.hist.find(x=>x.id===g.id);S.hist=S.hist.filter(x=>x.id!==g.id);
+  if(w<0)g.sinhist=false;
+  else if(!g.sinhist)S.hist.unshift({id:g.id,at:antes?.at??Date.now(),w:g.teams[w],l:g.teams[1-w]});
   if(w<0)g.cleared=false;
   else if(!g.cleared){
     if(g.counted<0){tally(g,w,1);g.counted=w}
@@ -168,9 +178,23 @@ function pairs(){
   <button style="width:100%;margin-top:18px" data-a="asklist">Reiniciar ganadas y perdidas</button>`:'<p>Todavía no hay partidas terminadas. Cuando una pareja llegue a la meta, aparecerá aquí.</p>'}
   ${S.log.length?`<h2>Últimas partidas</h2>${S.log.map(x=>`<div class="log${/ a 0$/.test(x.s)?' lisa':''}"><span><b>${esc(x.w.replace(' y ',' / '))}</b> le ganaron a ${esc(x.l.replace(' y ',' / '))}<br><span class="mute">${new Date(x.at).toLocaleDateString('es-DO',{day:'numeric',month:'short'})}</span></span><b>${esc(x.s)}${/ a 0$/.test(x.s)?'<em>Lisa</em>':''}</b></div>`).join('')}`:''}</div>`;
 }
+// Ganadas por pareja de un grupo de partidas, de más a menos
+function wins(l){
+  const m={};for(const x of l)(m[key(x.w)]??={n:x.w,g:0}).g++;
+  return Object.values(m).sort((a,b)=>b.g-a.g||name(a.n).localeCompare(name(b.n)));
+}
+function stats(){
+  const tabla=l=>`<table><thead><tr><th>Pareja</th><th>Ganó</th></tr></thead><tbody>${wins(l).map(x=>`<tr><td>${esc(name(x.n))}</td><td>${x.g}</td></tr>`).join('')}<tr class="sum"><td>Total de partidas</td><td>${l.length}</td></tr></tbody></table>`;
+  const dias=new Map();
+  for(const x of [...S.hist].sort((a,b)=>b.at-a.at)){const k=new Date(x.at).toDateString();dias.has(k)?dias.get(k).push(x):dias.set(k,[x])}
+  const fecha=t=>new Date(t).toLocaleDateString('es-DO',{weekday:'long',day:'numeric',month:'long',year:'numeric'}).replace(/^./u,c=>c.toUpperCase());
+  return`${top('Estadísticas')}<div class="pad">${S.hist.length?`<h2 style="margin-top:4px">Total de todas</h2>${tabla(S.hist)}
+  <h2>Por fecha</h2>${[...dias.values()].map((l,i)=>`<details ${i?'':'open'}><summary><span>${fecha(l[0].at)}</span><small>${l.length} ${l.length===1?'partida':'partidas'}</small></summary>${tabla(l)}</details>`).join('')}
+  <button style="width:100%;margin-top:18px" data-a="askstats">Borrar estadísticas</button>`:'<p>Todavía no hay partidas terminadas. Cada una quedará guardada aquí con su fecha.</p>'}</div>`;
+}
 function render(){
-  $('app').innerHTML=tab==='parejas'?pairs():S.game?game():setup();
-  for(const v of['juego','parejas'])$('t-'+v).toggleAttribute('aria-current',false),tab===v&&$('t-'+v).setAttribute('aria-current','page');
+  $('app').innerHTML=tab==='stats'?stats():tab==='parejas'?pairs():S.game?game():setup();
+  for(const v of['juego','parejas','stats'])$('t-'+v).toggleAttribute('aria-current',false),tab===v&&$('t-'+v).setAttribute('aria-current','page');
 }
 function drawSheet(){
   const g=S.game,h=sheet,b=h.bonus;
@@ -223,9 +247,11 @@ const act={
   hands(){const g=S.game;S.game=newGame(g.teams,g.goal,g.bonus);done()},
   askpairs(){const g=S.game;if(!g.hands.length||score(g).w>=0)return toSetup();ask('¿Cambiar las parejas?','Esta partida se descarta y no cuenta para nadie.','Cambiar parejas','change')},
   change(){$('dlg').close();toSetup()},
-  asklist(){ask('¿Reiniciar ganadas y perdidas?','Se borran los totales de parejas y jugadores, y las últimas partidas. Las manos de la partida actual no cambian.','Reiniciar lista','list')},
+  asklist(){ask('¿Reiniciar ganadas y perdidas?','Se borran los totales de parejas y jugadores, y las últimas partidas. Las manos de la partida actual y las estadísticas por fecha no cambian.','Reiniciar lista','list')},
   list(){S.pairs={};S.log=[];if(S.game&&S.game.counted>=0){S.game.counted=-1;S.game.cleared=true}done()},
-  askdel(d){ask('¿Quitar a '+name(S.pairs[d.k].n)+'?','Se borran sus ganadas y perdidas, y se restan también a esos dos jugadores.','Quitar pareja','del',d.k)},
+  askstats(){ask('¿Borrar las estadísticas?','Se borran las partidas guardadas de todas las fechas. La lista de ganadas y perdidas no cambia.','Borrar estadísticas','delstats')},
+  delstats(){S.hist=[];if(S.game&&score(S.game).w>=0)S.game.sinhist=true;done()},
+  askdel(d){ask('¿Quitar a '+name(S.pairs[d.k].n)+'?','Se borran sus ganadas y perdidas, y se restan también a esos dos jugadores. Las estadísticas por fecha no cambian.','Quitar pareja','del',d.k)},
   del(d){delete S.pairs[d.k];done()}
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&!b.disabled)act[b.dataset.a](b.dataset)});
