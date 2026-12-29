@@ -53,6 +53,9 @@ button:disabled{opacity:.4}
 table{width:100%;border-collapse:collapse}th{font-size:14px;color:var(--mute);text-align:center;padding:6px 2px}
 td{padding:10px 2px;border-top:1px solid var(--soft);text-align:center;font-weight:800;font-size:20px;font-variant-numeric:tabular-nums}
 th:first-child,td:first-child{text-align:left}td:first-child{font-size:16px;overflow-wrap:anywhere}td:last-child{width:46px}td button{padding:0;width:44px;color:var(--mute)}
+.best{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 0}
+.best i{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;font:30px/1 "Bebas Neue",sans-serif;color:#011238;background:#e08a4a}.best .p1{background:var(--oro)}.best .p2{background:#d5dbe6}
+.best b{font-size:20px;overflow-wrap:anywhere}.best small{display:block;font-size:14px;color:var(--mute)}.best .big{font-size:44px}
 .log{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--soft)}
 nav{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid var(--soft);display:flex;justify-content:center;padding:8px 16px calc(10px + env(safe-area-inset-bottom));gap:8px}
 nav button{flex:1;max-width:340px;font-size:22px;background:none;color:var(--mute)}nav button[aria-current=page]{background:var(--soft);color:var(--ink)}
@@ -144,9 +147,18 @@ function game(){
   <div class="pad"><h2>Manos</h2>${g.hands.length?g.hands.map((h,i)=>{const c=`<span>${pts(h)}${h.tags.length?`<small>${h.tags.map(x=>PREMIOS[x]).join(', ')}</small>`:''}</span>`;return`<button class="hand" data-a="edit" data-i="${i}" aria-label="Corregir mano ${i+1}">${h.t?'<span></span>':c}<span>${i+1}</span>${h.t?c:'<span></span>'}</button>`}).reverse().join('')+'<p class="mute">Toca una mano para corregirla o borrarla.</p>':'<p class="mute">Toca el lado de la pareja que ganó la mano para anotar los puntos.</p>'}
   <div class="row" style="margin-top:18px"><button data-a="undo" ${g.hands.length?'':'disabled'}>Deshacer última</button><button data-a="askhands" ${g.hands.length?'':'disabled'}>Reiniciar manos</button><button data-a="askpairs">Cambiar parejas</button></div></div>`;
 }
+// Suma lo de cada jugador en todas sus parejas; los empates comparten puesto
+function best(){
+  const m={};
+  for(const x of Object.values(S.pairs))for(const n of x.n){const j=m[norm(n)]??={n,g:0,p:0};j.g+=x.g;j.p+=x.p}
+  const l=Object.values(m).filter(j=>j.g).sort((a,b)=>b.g-a.g||a.p-b.p||a.n.localeCompare(b.n));
+  l.forEach((j,i)=>{const a=l[i-1];j.r=a&&a.g===j.g&&a.p===j.p?a.r:i+1});
+  return l.filter(j=>j.r<=3);
+}
 function pairs(){
+  const top3=best();
   const r=Object.entries(S.pairs).filter(([,x])=>x.g+x.p).sort(([,x],[,y])=>y.g-x.g||x.p-y.p);
-  return`${top("Ganadas y perdidas")}<div class="pad">${r.length?`<table><thead><tr><th>Pareja</th><th>Ganó</th><th>Perdió</th><th></th></tr></thead><tbody>${r.map(([k,x])=>`<tr><td>${esc(name(x.n))}</td><td>${x.g}</td><td>${x.p}</td><td><button data-a="askdel" data-k="${esc(k)}" aria-label="Quitar ${esc(name(x.n))}">✕</button></td></tr>`).join('')}</tbody></table>
+  return`${top("Ganadas y perdidas")}<div class="pad">${top3.length?`<h2 style="margin-top:4px">Los que más ganan</h2>${top3.map(j=>`<div class="best"><i class="p${j.r}">${j.r}</i><span><b>${esc(j.n)}</b><small>Perdió ${j.p} de ${j.g+j.p}</small></span><span class="big" aria-label="${j.g} ganadas">${j.g}</span></div>`).join('')}<p class="mute">Cuenta sus ganadas con cualquier compañero.</p><h2>Por pareja</h2>`:''}${r.length?`<table><thead><tr><th>Pareja</th><th>Ganó</th><th>Perdió</th><th></th></tr></thead><tbody>${r.map(([k,x])=>`<tr><td>${esc(name(x.n))}</td><td>${x.g}</td><td>${x.p}</td><td><button data-a="askdel" data-k="${esc(k)}" aria-label="Quitar ${esc(name(x.n))}">✕</button></td></tr>`).join('')}</tbody></table>
   <button style="width:100%;margin-top:18px" data-a="asklist">Reiniciar ganadas y perdidas</button>`:'<p>Todavía no hay partidas terminadas. Cuando una pareja llegue a la meta, aparecerá aquí.</p>'}
   ${S.log.length?`<h2>Últimas partidas</h2>${S.log.map(x=>`<div class="log"><span><b>${esc(x.w)}</b> le ganaron a ${esc(x.l)}<br><span class="mute">${new Date(x.at).toLocaleDateString('es-DO',{day:'numeric',month:'short'})}</span></span><b>${esc(x.s)}</b></div>`).join('')}`:''}</div>`;
 }
@@ -205,9 +217,9 @@ const act={
   hands(){const g=S.game;S.game=newGame(g.teams,g.goal,g.bonus);done()},
   askpairs(){const g=S.game;if(!g.hands.length||score(g).w>=0)return toSetup();ask('¿Cambiar las parejas?','Esta partida se descarta y no cuenta para nadie.','Cambiar parejas','change')},
   change(){$('dlg').close();toSetup()},
-  asklist(){ask('¿Reiniciar ganadas y perdidas?','Se borran los totales y las últimas partidas. Las manos de la partida actual no cambian.','Reiniciar lista','list')},
+  asklist(){ask('¿Reiniciar ganadas y perdidas?','Se borran los totales de parejas y jugadores, y las últimas partidas. Las manos de la partida actual no cambian.','Reiniciar lista','list')},
   list(){S.pairs={};S.log=[];if(S.game&&S.game.counted>=0){S.game.counted=-1;S.game.cleared=true}done()},
-  askdel(d){ask('¿Quitar a '+name(S.pairs[d.k].n)+'?','Se borran sus ganadas y perdidas. Las demás parejas no cambian.','Quitar pareja','del',d.k)},
+  askdel(d){ask('¿Quitar a '+name(S.pairs[d.k].n)+'?','Se borran sus ganadas y perdidas, y se restan también a esos dos jugadores.','Quitar pareja','del',d.k)},
   del(d){delete S.pairs[d.k];done()}
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&!b.disabled)act[b.dataset.a](b.dataset)});
