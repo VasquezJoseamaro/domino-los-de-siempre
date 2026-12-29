@@ -76,9 +76,11 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const PREMIOS=['Capicúa','Pase corrido','Pase de salida'];
 // Asientos: 0 y 1 = azul (arriba), 2 y 3 = rojo (abajo)
 const SEATS=[[0,1],[2,3]],COLOR=['a','b'],NOM=['Azul','Rojo'];
+const MAX_PAREJAS=6; // en “Parejas que ya jugaron”: entra la nueva y sale la más vieja
 let S={v:2,ts:0,draft:{n:['','','',''],goal:200,bonus:25},game:null,pairs:{},known:[],log:[]};
 let tab='juego',err='',sheet=null,cloud=null,busy=false,again=false;
 try{const x=JSON.parse(localStorage.getItem(KEY));if(x&&x.draft)S=x}catch{}
+S.known=S.known.slice(0,MAX_PAREJAS);
 // antes los azules eran los asientos 0 y 3: se reacomodan una sola vez
 if(!S.v){const n=S.draft.n;S.draft.n=[n[0],n[3],n[1],n[2]];S.v=2;try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}}
 
@@ -203,7 +205,7 @@ const act={
     else if(new Set(n.map(norm)).size<4)err='Hay un nombre repetido. Ponle un apodo a uno de los dos.';
     else{
       err='';const teams=SEATS.map(s=>s.map(i=>n[i]));S.game=newGame(teams,d.goal,d.bonus);
-      const ks=teams.map(key);S.known=[...teams,...S.known.filter(p=>!ks.includes(key(p)))].slice(0,12);
+      const ks=teams.map(key);S.known=[...teams,...S.known.filter(p=>!ks.includes(key(p)))].slice(0,MAX_PAREJAS);
     }
     save();render();if(!err)scrollTo(0,0);
   },
