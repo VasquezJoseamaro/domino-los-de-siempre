@@ -64,6 +64,7 @@ dialog{border:0;padding:18px 16px calc(20px + env(safe-area-inset-bottom));borde
 dialog::backdrop{background:#000a}dialog h2{margin:0;overflow-wrap:anywhere}
 .num{font-size:76px;text-align:center;padding:6px 0}
 .keys{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}.keys button{font-size:24px;min-height:54px}
+.mesa{column-gap:0}
 </style></head><body>
 <main id="app"></main>
 <nav><button id="t-juego" data-a="tab" data-v="juego">Partida</button><button id="t-parejas" data-a="tab" data-v="parejas">Parejas</button></nav>
@@ -73,11 +74,13 @@ dialog::backdrop{background:#000a}dialog h2{margin:0;overflow-wrap:anywhere}
 const $=i=>document.getElementById(i),KEY='apuntes-domino-v1';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const PREMIOS=['Capicúa','Pase corrido','Pase de salida'];
-// Asientos: 0 y 3 = azul, 1 y 2 = roja (los compañeros quedan frente a frente)
-const SEATS=[[0,3],[1,2]],COLOR=['a','b'],NOM=['azul','roja'];
-let S={ts:0,draft:{n:['','','',''],goal:200,bonus:25},game:null,pairs:{},known:[],log:[]};
+// Asientos: 0 y 1 = azul (arriba), 2 y 3 = rojo (abajo)
+const SEATS=[[0,1],[2,3]],COLOR=['a','b'],NOM=['Azul','Rojo'];
+let S={v:2,ts:0,draft:{n:['','','',''],goal:200,bonus:25},game:null,pairs:{},known:[],log:[]};
 let tab='juego',err='',sheet=null,cloud=null,busy=false,again=false;
 try{const x=JSON.parse(localStorage.getItem(KEY));if(x&&x.draft)S=x}catch{}
+// antes los azules eran los asientos 0 y 3: se reacomodan una sola vez
+if(!S.v){const n=S.draft.n;S.draft.n=[n[0],n[3],n[1],n[2]];S.v=2;try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}}
 
 /* ---- guardado: teléfono al instante y cuenta de Claude cuando está disponible ---- */
 function save(){S.ts=Math.max(Date.now(),S.ts+1);try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}push()}
@@ -131,12 +134,12 @@ const SIEMPRE=['Medrano','Vasquez','Reyes','De la Rosa'];
 const instalada=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
 const iphone=/iPhone|iPad/.test(navigator.userAgent);
 function setup(){
-  const d=S.draft,seat=i=>{const t=SEATS[0].includes(i)?0:1;return`<div class="seat ${COLOR[t]}"><label for="n${i}">Pareja ${NOM[t]}</label><input id="n${i}" data-n="${i}" value="${esc(d.n[i])}" placeholder="Jugador ${SEATS[t].indexOf(i)+1}" maxlength="16" autocomplete="off" autocapitalize="words" enterkeyhint="next"></div>`};
+  const d=S.draft,seat=i=>{const t=SEATS[0].includes(i)?0:1;return`<div class="seat ${COLOR[t]}"><label for="n${i}">${NOM[t]}</label><input id="n${i}" data-n="${i}" value="${esc(d.n[i])}" placeholder="Jugador ${SEATS[t].indexOf(i)+1}" maxlength="16" autocomplete="off" autocapitalize="words" enterkeyhint="next"></div>`};
   const seg=(k,o)=>`<div class="row seg">${o.map(v=>`<button data-a="set" data-k="${k}" data-v="${v}" aria-pressed="${d[k]===v}">${v}</button>`).join('')}</div>`;
-  return`<img class="logo" src="logo.webp" alt="El dominó del fin de semana. Los de siempre"><h1 style="text-align:center">¿Quiénes juegan?</h1><div class="flag">${[0,1,2,3].map(seat).join('')}${tile()}</div>
-  <div class="pad" style="padding-top:14px"><button class="go" data-a="start">Empezar partida</button><p class="err" role="alert">${esc(err)}</p><p class="mute">Los compañeros van frente a frente. Toca un apellido para sentarlo en el próximo puesto vacío.</p>
+  return`<img class="logo" src="logo.webp" alt="El dominó del fin de semana. Los de siempre"><h1 style="text-align:center">¿Quiénes juegan?</h1><div class="flag mesa">${[0,1,2,3].map(seat).join('')}${tile()}</div>
+  <div class="pad" style="padding-top:14px"><button class="go" data-a="start">Empezar partida</button><p class="err" role="alert">${esc(err)}</p><p class="mute">Toca un apellido para sentarlo en el próximo puesto vacío.</p>
   <div class="row">${SIEMPRE.map(x=>`<button data-a="sit" data-v="${x}" ${d.n.some(y=>norm(y)===norm(x))||d.n.every(y=>y.trim())?'disabled':''}>${x}</button>`).join('')}<button data-a="empty" ${d.n.some(y=>y)?'':'disabled'}>Vaciar</button></div>
-    ${S.known.length?`<h2>Parejas que ya jugaron</h2>${S.known.map((p,i)=>`<div class="pick"><span>${esc(name(p))}</span><button class="a" data-a="use" data-i="${i}" data-t="0">Azul</button><button class="b" data-a="use" data-i="${i}" data-t="1">Roja</button></div>`).join('')}`:''}
+    ${S.known.length?`<h2>Parejas que ya jugaron</h2>${S.known.map((p,i)=>`<div class="pick"><span>${esc(name(p))}</span><button class="a" data-a="use" data-i="${i}" data-t="0">Azul</button><button class="b" data-a="use" data-i="${i}" data-t="1">Rojo</button></div>`).join('')}`:''}
   <h2>Se juega a</h2>${seg('goal',[100,150,200,500])}<h2>Cada premio vale</h2>${seg('bonus',[20,25,30,50])}
   <p class="mute">Se aplica a la capicúa, el pase corrido y el pase de salida.</p>${iphone&&!instalada&&!window.claude?'<p class="tip"><b>Instálala en tu iPhone:</b> en Safari toca Compartir y luego “Agregar a pantalla de inicio”.</p>':''}</div>`;
 }
