@@ -48,6 +48,8 @@ button:disabled{opacity:.4}
 .side em{display:block;font-style:normal;background:#fff;color:#0d1a33;border-radius:8px;padding:11px 4px;font-weight:800}
 .hand{display:grid;grid-template-columns:minmax(0,1fr) 44px minmax(0,1fr);align-items:center;width:100%;background:none;border-radius:0;border-bottom:1px solid var(--soft);text-align:center;font-size:23px;font-weight:800;padding:6px 0}
 .hand small{display:block;font-size:13px;font-weight:600;color:var(--mute)}.hand span:nth-child(2){font-size:14px;color:var(--mute);font-weight:600}
+.mano{position:relative}.hand span:nth-child(odd):not(:empty){padding-right:46px}
+.x{position:absolute;top:50%;translate:0 -50%;width:44px;min-height:44px;padding:0;background:none;color:#ff4d55;font-size:25px;font-weight:800;line-height:1}.x0{right:calc(50% + 22px)}.x1{right:0}
 .win{text-align:center;padding:22px 16px}.win .big{font-size:42px;overflow-wrap:anywhere}
 .win button{background:#fff;color:#0d1a33;margin-top:14px}
 table{width:100%;border-collapse:collapse}th{font-size:14px;color:var(--mute);text-align:center;padding:6px 2px}
@@ -84,7 +86,7 @@ const PREMIOS=['Capicúa','Pase corrido','Pase de salida'];
 // Asientos: 0 y 1 = azul (arriba), 2 y 3 = rojo (abajo)
 const SEATS=[[0,1],[2,3]],COLOR=['a','b'],NOM=['Azul','Rojo'];
 const MAX_PAREJAS=6; // en “Parejas que ya jugaron”: entra la nueva y sale la más vieja
-let S={v:2,ts:0,draft:{n:['','','',''],goal:200,bonus:25},game:null,pairs:{},known:[],log:[]};
+let S={v:3,ts:0,draft:{n:['','','',''],goal:200,bonus:25},game:null,pairs:{},known:[],log:[]};
 // Estadísticas: una ficha por partida terminada. La primera vez se llena con las “Últimas partidas” guardadas
 function seed(){S.hist??=S.log.map(x=>({id:x.id,at:x.at,w:x.w.split(/ \/ | y /),l:x.l.split(/ \/ | y /)}))}
 let tab='juego',err='',sheet=null,cloud=null,busy=false,again=false;
@@ -93,6 +95,8 @@ S.known=S.known.slice(0,MAX_PAREJAS);
 seed();
 // antes los azules eran los asientos 0 y 3: se reacomodan una sola vez
 if(!S.v){const n=S.draft.n;S.draft.n=[n[0],n[3],n[1],n[2]];S.v=2;try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}}
+// domino-9: cambió la lista de jugadores; los anteriores que quedaron sentados se quitan una sola vez
+if(S.v<3){S.draft.n=S.draft.n.map(x=>['medrano','vasquez','reyes','de la rosa'].includes(norm(x))?'':x);S.v=3;try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}}
 
 /* ---- guardado: teléfono al instante y cuenta de Claude cuando está disponible ---- */
 function save(){S.ts=Math.max(Date.now(),S.ts+1);try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}push()}
@@ -118,7 +122,7 @@ async function connect(){
 }
 
 /* ---- reglas ---- */
-const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
+function norm(s){return s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase()}
 const clean=s=>s.trim().replace(/\s+/g,' ').replace(/^./u,c=>c.toUpperCase());
 const key=p=>p.map(norm).sort().join('|');
 const name=p=>p.join(' / ');
@@ -145,14 +149,14 @@ const newGame=(teams,goal,bonus)=>({id:Date.now(),teams,goal,bonus,hands:[],coun
 /* ---- pantallas ---- */
 const tile=()=>'<img class="tile" src="emblema.webp" alt="">';
 const top=t=>`<div class="top"><img src="logo.webp" alt=""><h1>${t}</h1></div>`;
-const SIEMPRE=['Medrano','Vasquez','Reyes','De la Rosa'];
+const SIEMPRE=['Edwin','Chacal','El Punpo','Eubin','Ito','Tato'];
 const instalada=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
 const iphone=/iPhone|iPad/.test(navigator.userAgent);
 function setup(){
   const d=S.draft,seat=i=>{const t=SEATS[0].includes(i)?0:1;return`<div class="seat ${COLOR[t]}"><label for="n${i}">${NOM[t]}</label><input id="n${i}" data-n="${i}" value="${esc(d.n[i])}" placeholder="Jugador ${SEATS[t].indexOf(i)+1}" maxlength="16" autocomplete="off" autocapitalize="words" enterkeyhint="next"></div>`};
   const seg=(k,o)=>`<div class="row seg">${o.map(v=>`<button data-a="set" data-k="${k}" data-v="${v}" aria-pressed="${d[k]===v}">${v}</button>`).join('')}</div>`;
   return`<img class="logo" src="logo.webp" alt="El dominó del fin de semana. Los de siempre"><h1 style="text-align:center">¿Quiénes juegan?</h1><div class="flag mesa">${[0,1,2,3].map(seat).join('')}${tile()}</div>
-  <div class="pad" style="padding-top:14px"><button class="go" data-a="start">Empezar partida</button><p class="err" role="alert">${esc(err)}</p><p class="mute">Toca un apellido para sentarlo en el próximo puesto vacío.</p>
+  <div class="pad" style="padding-top:14px"><button class="go" data-a="start">Empezar partida</button><p class="err" role="alert">${esc(err)}</p><p class="mute">Toca un nombre para sentarlo en el próximo puesto vacío.</p>
   <div class="row">${SIEMPRE.map(x=>`<button data-a="sit" data-v="${x}" ${d.n.some(y=>norm(y)===norm(x))||d.n.every(y=>y.trim())?'disabled':''}>${x}</button>`).join('')}<button data-a="empty" ${d.n.some(y=>y)?'':'disabled'}>Vaciar</button></div>
     ${S.known.length?`<h2>Parejas que ya jugaron</h2>${S.known.map((p,i)=>`<div class="pick"><span>${esc(name(p))}</span><button class="a" data-a="use" data-i="${i}" data-t="0">Azul</button><button class="b" data-a="use" data-i="${i}" data-t="1">Rojo</button></div>`).join('')}`:''}
   <h2>Se juega a</h2>${seg('goal',[100,150,200,500])}<h2>Cada premio vale</h2>${seg('bonus',[20,25,30,50])}
@@ -163,7 +167,7 @@ function game(){
   const side=i=>`<button class="side ${COLOR[i]}" data-a="add" data-t="${i}" ${w>=0?'disabled style="opacity:1"':''}><b>${esc(name(g.teams[i]))}</b><span class="big">${t[i]}</span><i><span style="width:${Math.min(100,t[i]/g.goal*100)}%"></span></i>${w>=0?'':'<em>Anotar</em>'}</button>`;
   return`${top(`Partida a ${g.goal}`)}${w>=0?`<div class="win ${COLOR[w]}" role="status"><div class="big">¡Ganaron ${esc(name(g.teams[w]))}!</div><p>${t[w]} a ${t[1-w]} en ${g.hands.length} ${g.hands.length===1?'mano':'manos'}${t[1-w]?'':'. ¡Lisa!'}</p><button class="go" data-a="next">Siguiente partida</button></div>`:''}
   <div class="flag" ${w>=0?'style="border-top:8px solid #fff"':''}>${side(0)}${side(1)}</div>
-  <div class="pad"><h2>Manos</h2>${g.hands.length?g.hands.map((h,i)=>{const c=`<span>${pts(h)}${h.tags.length?`<small>${h.tags.map(x=>PREMIOS[x]).join(', ')}</small>`:''}</span>`;return`<button class="hand" data-a="edit" data-i="${i}" aria-label="Corregir mano ${i+1}">${h.t?'<span></span>':c}<span>${i+1}</span>${h.t?c:'<span></span>'}</button>`}).reverse().join('')+'<p class="mute">Toca una mano para corregirla o borrarla.</p>':'<p class="mute">Toca el lado de la pareja que ganó la mano para anotar los puntos.</p>'}
+  <div class="pad"><h2>Manos</h2>${g.hands.length?g.hands.map((h,i)=>{const c=`<span>${pts(h)}${h.tags.length?`<small>${h.tags.map(x=>PREMIOS[x]).join(', ')}</small>`:''}</span>`;return`<div class="mano"><button class="hand" data-a="edit" data-i="${i}" aria-label="Corregir mano ${i+1}, ${pts(h)} puntos">${h.t?'<span></span>':c}<span>${i+1}</span>${h.t?c:'<span></span>'}</button><button class="x x${h.t}" data-a="askhand" data-i="${i}" aria-label="Eliminar mano ${i+1}, ${pts(h)} puntos">✕</button></div>`}).reverse().join('')+'<p class="mute">Toca la ✕ roja para eliminar una mano, o los puntos para corregirla.</p>':'<p class="mute">Toca el lado de la pareja que ganó la mano para anotar los puntos.</p>'}
   <div class="row" style="margin-top:18px"><button data-a="undo" ${g.hands.length?'':'disabled'}>Deshacer última</button><button data-a="askhands" ${g.hands.length?'':'disabled'}>Reiniciar manos</button><button data-a="askpairs">Cambiar parejas</button></div></div>`;
 }
 // Suma lo de cada jugador en todas sus parejas; los empates comparten puesto
@@ -259,6 +263,8 @@ const act={
   swap(){sheet.t=1-sheet.t;drawSheet()},
   ok(){const {i,...h}=sheet;if(i<0)S.game.hands.push(h);else S.game.hands[i]=h;settle();done();if(score(S.game).w>=0)scrollTo(0,0)},
   delhand(){S.game.hands.splice(sheet.i,1);settle();done()},
+  askhand(d){const g=S.game,h=g.hands[d.i];ask(`¿Eliminar ${pts(h)} puntos?`,`Es la mano ${+d.i+1}, de ${name(g.teams[h.t])}.`,'Eliminar','quitamano',d.i)},
+  quitamano(d){S.game.hands.splice(+d.k,1);settle();done()},
   undo(){S.game.hands.pop();settle();save();render()},
   close(){$('dlg').close()},
   next:toSetup,
@@ -279,7 +285,15 @@ document.addEventListener('input',e=>{if(e.target.dataset.n){S.draft.n[e.target.
 // solo se cambian los resultados: así el calendario del iPhone no se cierra mientras se elige la fecha
 document.addEventListener('change',e=>{const k=e.target.dataset.r;if(k){rango[k]=e.target.value;$('res').innerHTML=resultados();marcaRango()}});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset.n){e.preventDefault();const n=$('n'+(+e.target.dataset.n+1));n?n.focus():e.target.blur()}});
-render();connect();
+// La pantalla no se bloquea mientras la app está a la vista. El teléfono suelta el permiso al salir, y se pide otra vez al volver o tocar.
+// La APK lo hace por su cuenta (MainActivity)
+let despierta=null,pidiendo=false;
+async function despertar(){
+  if(!navigator.wakeLock||pidiendo||document.hidden||despierta&&!despierta.released)return;
+  pidiendo=true;try{despierta=await navigator.wakeLock.request('screen')}catch(e){console.warn('pantalla',e)}pidiendo=false;
+}
+document.addEventListener('visibilitychange',despertar);document.addEventListener('click',despertar);
+render();connect();despertar();
 if('serviceWorker' in navigator&&!window.claude&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(e=>console.warn(e));
 navigator.storage?.persist?.().catch(()=>{});
 }
