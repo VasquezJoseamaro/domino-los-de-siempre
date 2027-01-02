@@ -86,7 +86,7 @@ const PREMIOS=['Capicúa','Pase corrido','Pase de salida'];
 // Asientos: 0 y 1 = azul (arriba), 2 y 3 = rojo (abajo)
 const SEATS=[[0,1],[2,3]],COLOR=['a','b'],NOM=['Azul','Rojo'];
 const MAX_PAREJAS=6; // en “Parejas que ya jugaron”: entra la nueva y sale la más vieja
-let S={v:3,ts:0,draft:{n:['','','',''],goal:200,bonus:25},game:null,pairs:{},known:[],log:[]};
+let S={v:4,ts:0,draft:{n:['','','',''],goal:200,bonus:25},game:null,pairs:{},known:[],log:[]};
 // Estadísticas: una ficha por partida terminada. La primera vez se llena con las “Últimas partidas” guardadas
 function seed(){S.hist??=S.log.map(x=>({id:x.id,at:x.at,w:x.w.split(/ \/ | y /),l:x.l.split(/ \/ | y /)}))}
 let tab='juego',err='',sheet=null,cloud=null,busy=false,again=false;
@@ -97,6 +97,12 @@ seed();
 if(!S.v){const n=S.draft.n;S.draft.n=[n[0],n[3],n[1],n[2]];S.v=2;try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}}
 // domino-9: cambió la lista de jugadores; los anteriores que quedaron sentados se quitan una sola vez
 if(S.v<3){S.draft.n=S.draft.n.map(x=>['medrano','vasquez','reyes','de la rosa'].includes(norm(x))?'':x);S.v=3;try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}}
+// domino-11: “El Punpo” era “El Pulpo”; se corrige una sola vez en todo lo guardado
+if(S.v<4){
+  S=JSON.parse(JSON.stringify(S).replace(/El Punpo/gi,'El Pulpo'));
+  const p={};for(const x of Object.values(S.pairs)){const k=x.n.map(norm).sort().join('|'),r=p[k];if(r)for(const f of['g','p','l'])r[f]=(r[f]||0)+(x[f]||0);else p[k]=x}
+  S.pairs=p;S.v=4;try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}
+}
 
 /* ---- guardado: teléfono al instante y cuenta de Claude cuando está disponible ---- */
 function save(){S.ts=Math.max(Date.now(),S.ts+1);try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}push()}
@@ -151,7 +157,7 @@ const newGame=(teams,goal,bonus)=>({id:Date.now(),teams,goal,bonus,hands:[],coun
 /* ---- pantallas ---- */
 const tile=()=>'<img class="tile" src="emblema.webp" alt="">';
 const top=t=>`<div class="top"><img src="logo.webp" alt=""><h1>${t}</h1></div>`;
-const SIEMPRE=['Edwin','Chacal','El Punpo','Eubin','Ito','Tato'];
+const SIEMPRE=['Edwin','Chacal','El Pulpo','Eubin','Ito','Tato','Jorgito'];
 const instalada=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
 const iphone=/iPhone|iPad/.test(navigator.userAgent);
 function setup(){
