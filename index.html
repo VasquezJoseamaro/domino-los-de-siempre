@@ -128,19 +128,21 @@ const key=p=>p.map(norm).sort().join('|');
 const name=p=>p.join(' / ');
 const pts=h=>h.p+h.tags.length*h.bonus;
 function score(g){const t=[0,0];let w=-1;for(const h of g.hands){t[h.t]+=pts(h);if(w<0&&t[h.t]>=g.goal)w=h.t}return{t,w}}
-function tally(g,w,d){
-  [w,1-w].forEach((i,lose)=>{const k=key(g.teams[i]);const r=S.pairs[k]??={n:g.teams[i],g:0,p:0};const f=lose?'p':'g';r[f]=Math.max(0,r[f]+d)});
+// Una lisa (el contrario en 0) vale dos ganadas y una sola perdida; `l` cuenta las lisas para saber cuántas partidas jugó
+function tally(g,w,d,lisa){
+  [w,1-w].forEach((i,lose)=>{const k=key(g.teams[i]);const r=S.pairs[k]??={n:g.teams[i],g:0,p:0};const mas=(f,n)=>r[f]=Math.max(0,(r[f]||0)+n);if(lose)mas('p',d);else{mas('g',lisa?2*d:d);if(lisa)mas('l',d)}});
 }
 // Cuenta la partida al llegar a la meta y la descuenta si se corrige la mano
 function settle(){
-  const g=S.game,{t,w}=score(g);
-  if(g.counted>=0&&g.counted!==w){tally(g,g.counted,-1);S.log=S.log.filter(x=>x.id!==g.id);g.counted=-1}
+  const g=S.game,{t,w}=score(g),lisa=w>=0&&!t[1-w];
+  if(g.counted>=0&&g.counted===w&&!!g.lisa!==lisa){tally(g,w,-1,g.lisa);tally(g,w,1,lisa);g.lisa=lisa}
+  if(g.counted>=0&&g.counted!==w){tally(g,g.counted,-1,g.lisa);S.log=S.log.filter(x=>x.id!==g.id);g.counted=-1}
   const antes=S.hist.find(x=>x.id===g.id);S.hist=S.hist.filter(x=>x.id!==g.id);
   if(w<0)g.sinhist=false;
-  else if(!g.sinhist)S.hist.unshift({id:g.id,at:antes?.at??Date.now(),w:g.teams[w],l:g.teams[1-w]});
+  else if(!g.sinhist)S.hist.unshift({id:g.id,at:antes?.at??Date.now(),w:g.teams[w],l:g.teams[1-w],...(lisa&&{lisa})});
   if(w<0)g.cleared=false;
   else if(!g.cleared){
-    if(g.counted<0){tally(g,w,1);g.counted=w}
+    if(g.counted<0){tally(g,w,1,lisa);g.counted=w;g.lisa=lisa}
     S.log=[{id:g.id,at:S.log.find(x=>x.id===g.id)?.at??Date.now(),w:name(g.teams[w]),l:name(g.teams[1-w]),s:t[w]+' a '+t[1-w]},...S.log.filter(x=>x.id!==g.id)].slice(0,60);
   }
 }
@@ -165,7 +167,7 @@ function setup(){
 function game(){
   const g=S.game,{t,w}=score(g);
   const side=i=>`<button class="side ${COLOR[i]}" data-a="add" data-t="${i}" ${w>=0?'disabled style="opacity:1"':''}><b>${esc(name(g.teams[i]))}</b><span class="big">${t[i]}</span><i><span style="width:${Math.min(100,t[i]/g.goal*100)}%"></span></i>${w>=0?'':'<em>Anotar</em>'}</button>`;
-  return`${top(`Partida a ${g.goal}`)}${w>=0?`<div class="win ${COLOR[w]}" role="status"><div class="big">¡Ganaron ${esc(name(g.teams[w]))}!</div><p>${t[w]} a ${t[1-w]} en ${g.hands.length} ${g.hands.length===1?'mano':'manos'}${t[1-w]?'':'. ¡Lisa!'}</p><button class="go" data-a="next">Siguiente partida</button></div>`:''}
+  return`${top(`Partida a ${g.goal}`)}${w>=0?`<div class="win ${COLOR[w]}" role="status"><div class="big">¡Ganaron ${esc(name(g.teams[w]))}!</div><p>${t[w]} a ${t[1-w]} en ${g.hands.length} ${g.hands.length===1?'mano':'manos'}${t[1-w]?'':'. ¡Lisa! Vale por dos ganadas.'}</p><button class="go" data-a="next">Siguiente partida</button></div>`:''}
   <div class="flag" ${w>=0?'style="border-top:8px solid #fff"':''}>${side(0)}${side(1)}</div>
   <div class="pad"><h2>Manos</h2>${g.hands.length?g.hands.map((h,i)=>{const c=`<span>${pts(h)}${h.tags.length?`<small>${h.tags.map(x=>PREMIOS[x]).join(', ')}</small>`:''}</span>`;return`<div class="mano"><button class="hand" data-a="edit" data-i="${i}" aria-label="Corregir mano ${i+1}, ${pts(h)} puntos">${h.t?'<span></span>':c}<span>${i+1}</span>${h.t?c:'<span></span>'}</button><button class="x x${h.t}" data-a="askhand" data-i="${i}" aria-label="Eliminar mano ${i+1}, ${pts(h)} puntos">✕</button></div>`}).reverse().join('')+'<p class="mute">Toca la ✕ roja para eliminar una mano, o los puntos para corregirla.</p>':'<p class="mute">Toca el lado de la pareja que ganó la mano para anotar los puntos.</p>'}
   <div class="row" style="margin-top:18px"><button data-a="undo" ${g.hands.length?'':'disabled'}>Deshacer última</button><button data-a="askhands" ${g.hands.length?'':'disabled'}>Reiniciar manos</button><button data-a="askpairs">Cambiar parejas</button></div></div>`;
@@ -173,7 +175,7 @@ function game(){
 // Suma lo de cada jugador en todas sus parejas; los empates comparten puesto
 function best(){
   const m={};
-  for(const x of Object.values(S.pairs))for(const n of x.n){const j=m[norm(n)]??={n,g:0,p:0};j.g+=x.g;j.p+=x.p}
+  for(const x of Object.values(S.pairs))for(const n of x.n){const j=m[norm(n)]??={n,g:0,p:0};j.g+=x.g;j.p+=x.p;j.j=(j.j||0)+x.g+x.p-(x.l||0)}
   const l=Object.values(m).filter(j=>j.g).sort((a,b)=>b.g-a.g||a.p-b.p||a.n.localeCompare(b.n));
   l.forEach((j,i)=>{const a=l[i-1];j.r=a&&a.g===j.g&&a.p===j.p?a.r:i+1});
   return l.filter(j=>j.r<=3);
@@ -181,14 +183,14 @@ function best(){
 function pairs(){
   const top3=best();
   const r=Object.entries(S.pairs).filter(([,x])=>x.g+x.p).sort(([,x],[,y])=>y.g-x.g||x.p-y.p);
-  return`${top("Ganadas y perdidas")}<div class="pad">${top3.length?`<h2 style="margin-top:4px">La fórmula ganadora</h2>${top3.map(j=>`<div class="best"><i class="p${j.r}">${j.r}</i><span><b>${esc(j.n)}</b><small>Perdió ${j.p} de ${j.g+j.p}</small></span><span class="big" aria-label="${j.g} ganadas">${j.g}</span></div>`).join('')}<p class="mute">Cuenta sus ganadas con cualquier compañero.</p><h2>Por pareja</h2>`:''}${r.length?`<table><thead><tr><th>Pareja</th><th>Ganó</th><th>Perdió</th><th></th></tr></thead><tbody>${r.map(([k,x])=>`<tr><td>${esc(name(x.n))}</td><td>${x.g}</td><td>${x.p}</td><td><button data-a="askdel" data-k="${esc(k)}" aria-label="Quitar ${esc(name(x.n))}">✕</button></td></tr>`).join('')}</tbody></table>
+  return`${top("Ganadas y perdidas")}<div class="pad">${top3.length?`<h2 style="margin-top:4px">La fórmula ganadora</h2>${top3.map(j=>`<div class="best"><i class="p${j.r}">${j.r}</i><span><b>${esc(j.n)}</b><small>Perdió ${j.p} de ${j.j}</small></span><span class="big" aria-label="${j.g} ganadas">${j.g}</span></div>`).join('')}<p class="mute">Cuenta sus ganadas con cualquier compañero. Cada lisa vale dos.</p><h2>Por pareja</h2>`:''}${r.length?`<table><thead><tr><th>Pareja</th><th>Ganó</th><th>Perdió</th><th></th></tr></thead><tbody>${r.map(([k,x])=>`<tr><td>${esc(name(x.n))}</td><td>${x.g}</td><td>${x.p}</td><td><button data-a="askdel" data-k="${esc(k)}" aria-label="Quitar ${esc(name(x.n))}">✕</button></td></tr>`).join('')}</tbody></table>
   <button style="width:100%;margin-top:18px" data-a="asklist">Reiniciar ganadas y perdidas</button>`:'<p>Todavía no hay partidas terminadas. Cuando una pareja llegue a la meta, aparecerá aquí.</p>'}
   ${S.log.length?`<h2>Últimas partidas</h2>${S.log.map(x=>`<div class="log${/ a 0$/.test(x.s)?' lisa':''}"><span><b>${esc(x.w.replace(' y ',' / '))}</b> le ganaron a ${esc(x.l.replace(' y ',' / '))}<br><span class="mute">${new Date(x.at).toLocaleDateString('es-DO',{day:'numeric',month:'short'})}</span></span><b>${esc(x.s)}${/ a 0$/.test(x.s)?'<em>Lisa</em>':''}</b></div>`).join('')}`:''}</div>`;
 }
 // Jugadas, ganadas y perdidas de un grupo de partidas, por pareja o por jugador
 function resumen(l,porJugador){
-  const m={},suma=(k,n,f)=>{const j=m[k]??={n,g:0,p:0};j[f]++};
-  for(const x of l)for(const [e,f] of [[x.w,'g'],[x.l,'p']])porJugador?e.forEach(n=>suma(norm(n),n,f)):suma(key(e),name(e),f);
+  const m={},suma=(k,n,f,v)=>{const j=m[k]??={n,g:0,p:0,j:0};j[f]+=v;j.j++};
+  for(const x of l)for(const [e,f,v] of [[x.w,'g',x.lisa?2:1],[x.l,'p',1]])porJugador?e.forEach(n=>suma(norm(n),n,f,v)):suma(key(e),name(e),f,v);
   return Object.values(m).sort((a,b)=>b.g-a.g||a.p-b.p||a.n.localeCompare(b.n));
 }
 const dia=t=>{const d=new Date(t);return[d.getFullYear(),d.getMonth()+1,d.getDate()].map(n=>String(n).padStart(2,'0')).join('-')};
@@ -206,11 +208,11 @@ function resultados(){
   let {d,h}=rango;if(d&&h&&d>h)[d,h]=[h,d];
   const l=S.hist.filter(x=>{const k=dia(x.at);return(!d||k>=d)&&(!h||k<=h)}).sort((a,b)=>b.at-a.at);
   if(!l.length)return'<p style="margin-top:22px">No hay partidas en esas fechas.</p>';
-  const tabla=(l,j)=>`<table class="nums"><thead><tr><th>${j?'Jugador':'Pareja'}</th><th>Jugó</th><th>Ganó</th><th>Perdió</th></tr></thead><tbody>${resumen(l,j).map(x=>`<tr><td>${esc(x.n)}</td><td class="jug">${x.g+x.p}</td><td>${x.g}</td><td>${x.p}</td></tr>`).join('')}${j?'':`<tr class="sum"><td>Total de partidas</td><td>${l.length}</td><td></td><td></td></tr>`}</tbody></table>`;
+  const tabla=(l,j)=>`<table class="nums"><thead><tr><th>${j?'Jugador':'Pareja'}</th><th>Jugó</th><th>Ganó</th><th>Perdió</th></tr></thead><tbody>${resumen(l,j).map(x=>`<tr><td>${esc(x.n)}</td><td class="jug">${x.j}</td><td>${x.g}</td><td>${x.p}</td></tr>`).join('')}${j?'':`<tr class="sum"><td>Total de partidas</td><td>${l.length}</td><td></td><td></td></tr>`}</tbody></table>`;
   const dias=new Map();
   for(const x of l){const k=dia(x.at);dias.has(k)?dias.get(k).push(x):dias.set(k,[x])}
   const fecha=t=>new Date(t).toLocaleDateString('es-DO',{weekday:'long',day:'numeric',month:'long',year:'numeric'}).replace(/^./u,c=>c.toUpperCase());
-  return`<h2>Por jugador</h2>${tabla(l,true)}<h2>Por pareja</h2>${tabla(l)}
+  return`<h2>Por jugador</h2>${tabla(l,true)}<p class="mute">Cada lisa vale dos ganadas, pero es una sola partida jugada.</p><h2>Por pareja</h2>${tabla(l)}
   <h2>Por fecha</h2>${[...dias.values()].map((l,i)=>`<details ${i?'':'open'}><summary><span>${fecha(l[0].at)}</span><small>${l.length} ${l.length===1?'partida':'partidas'}</small></summary>${tabla(l)}</details>`).join('')}`;
 }
 function marcaRango(){document.querySelectorAll('[data-a=rango]').forEach(b=>{const [d,h]=RANGOS[b.dataset.v]();b.setAttribute('aria-pressed',rango.d===d&&rango.h===h)})}
